@@ -1,7 +1,7 @@
 uniffi::setup_scaffolding!();
 
-mod error;
 mod categories;
+mod error;
 
 use crate::error::CoreError;
 use rusqlite::Connection;
@@ -13,16 +13,18 @@ pub struct ComprasCore {
     connection: Mutex<Connection>,
 }
 
+// Every method in this `uniffi::export` block becomes part of the ComprasCore public API.
+// The `pub` keyword is ignored by `uniffi::export`.
 #[uniffi::export]
 impl ComprasCore {
     #[uniffi::constructor]
-    pub fn init(db_path: String) -> Result<Arc<Self>, CoreError> {
-        let mut conn = Connection::open(&db_path)?;
+    pub fn init(db_path: String, language: String) -> Result<Arc<Self>, CoreError> {
+        let mut conn = Connection::open(db_path)?;
 
         // SQLite has foreign keys disabled by default, and the setting is on a connection level.
         conn.execute("PRAGMA foreign_keys = ON;", [])?;
 
-        Self::run_migrations(&mut conn)?;
+        Self::run_migrations(&mut conn, &language)?;
 
         Ok(Arc::new(Self {
             connection: Mutex::new(conn),
@@ -32,30 +34,43 @@ impl ComprasCore {
 
 impl ComprasCore {
 
-    /// The database connection.
-    /// If code panicked while holding it, the mutex is "poisoned" but the connection itself is fine,
-    /// so carry on with it.
+    // If code panicked while holding it, the mutex is "poisoned" but the connection itself is fine,
+    // so carry on with it.
     fn db(&self) -> MutexGuard<'_, Connection> {
         self.connection
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    fn run_migrations(conn: &mut Connection) -> rusqlite::Result<()> {
-        let current_migration_version: i32 =
+    fn run_migrations(conn: &mut Connection, language: &str) -> rusqlite::Result<()> {
+        let current_migration_version: usize =
             conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
 
-        let migrations = [include_str!("../migrations/01_initial.sql")];
+        let migrations = [
+            include_str!("../migrations/01_initial.sql"),
+            include_str!("../migrations/02_default_categories.sql"),
+        ];
 
-        for (index, sql) in migrations.iter().enumerate() {
-            let migration_version = (index + 1) as i32;
+        for (index, sql) in migrations
+            .iter()
+            .enumerate()
+            .skip(current_migration_version)
+        {
+            let migration_version = index + 1;
+            let tx = conn.transaction()?;
 
-            if current_migration_version < migration_version {
-                let tx = conn.transaction()?;
+            if migration_version == 2 {
+                // Migration 02_default_categories is a special case that needs the user's language
+                tx.execute(
+                    sql,
+                    rusqlite::named_params! {":language": language, ":now": now()},
+                )?;
+            } else {
                 tx.execute_batch(sql)?;
-                tx.pragma_update(None, "user_version", migration_version)?;
-                tx.commit()?;
             }
+
+            tx.pragma_update(None, "user_version", migration_version)?;
+            tx.commit()?;
         }
 
         Ok(())

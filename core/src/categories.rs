@@ -135,7 +135,8 @@ mod tests {
 
     /// A core on a fresh in-memory database, holding one category: "Bakery".
     fn core_with_bakery() -> (Arc<ComprasCore>, Category) {
-        let core = ComprasCore::init(":memory:".to_string()).unwrap();
+        let core = ComprasCore::init(":memory:".to_string(), "en".into()).unwrap();
+        core.db().execute("DELETE FROM categories", []).unwrap();
         let bakery = core.add_category("Bakery".into(), "#C08040".into()).unwrap();
 
         (core, bakery)
@@ -244,5 +245,34 @@ mod tests {
 
         assert!(matches!(reorder, Err(CoreError::NotFound)));
         assert_eq!(names, ["Bakery", "Frozen"], "rolled back");
+    }
+
+    #[test]
+    fn a_new_database_starts_with_the_defaults_in_portuguese() {
+        let core = ComprasCore::init(":memory:".into(), "pt".into()).unwrap();
+        let categories = core.get_categories().unwrap();
+
+        assert_eq!(categories.len(), 9);
+        assert_eq!(categories[0].id, "00000000-0000-4000-8000-000000000001");
+        assert_eq!(categories[0].name, "Frutas e legumes");
+        assert_eq!(categories[8].name, "Higiene pessoal");
+    }
+
+    #[test]
+    fn other_languages_get_the_defaults_in_english() {
+        let core = ComprasCore::init(":memory:".into(), "de".into()).unwrap();
+
+        assert_eq!(core.get_categories().unwrap()[0].name, "Fruit & veg");
+    }
+
+    #[test]
+    fn defaults_are_never_added_again() {
+        let core = ComprasCore::init(":memory:".into(), "en".into()).unwrap();
+        let bakery = core.get_categories().unwrap()[1].id.clone();
+        core.delete_category(bakery).unwrap();
+
+        ComprasCore::run_migrations(&mut core.db(), "en").unwrap(); // what every later launch does
+
+        assert_eq!(core.get_categories().unwrap().len(), 8, "Bakery stays deleted");
     }
 }
