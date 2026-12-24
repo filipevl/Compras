@@ -735,7 +735,7 @@ internal object IntegrityCheckingUniffiLib {
     }
 
     internal fun ensureInitialized() = Unit
-    external fun uniffi_compras_core_checksum_method_comprascore_add_category(
+    external fun uniffi_compras_core_checksum_method_comprascore_create_category(
     ): Int
     external fun uniffi_compras_core_checksum_method_comprascore_delete_category(
     ): Int
@@ -744,6 +744,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_compras_core_checksum_method_comprascore_reorder_categories(
     ): Int
     external fun uniffi_compras_core_checksum_method_comprascore_update_category(
+    ): Int
+    external fun uniffi_compras_core_checksum_method_comprascore_create_item(
     ): Int
     external fun uniffi_compras_core_checksum_constructor_comprascore_init(
     ): Int
@@ -774,7 +776,7 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_compras_core_fn_constructor_comprascore_init(`dbPath`: RustBuffer.ByValue,`language`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Long
-    external fun uniffi_compras_core_fn_method_comprascore_add_category(`ptr`: Long,`name`: RustBuffer.ByValue,`colorHex`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    external fun uniffi_compras_core_fn_method_comprascore_create_category(`ptr`: Long,`name`: RustBuffer.ByValue,`colorHex`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_compras_core_fn_method_comprascore_delete_category(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
@@ -783,6 +785,8 @@ internal object UniffiLib {
     external fun uniffi_compras_core_fn_method_comprascore_reorder_categories(`ptr`: Long,`ids`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_compras_core_fn_method_comprascore_update_category(`ptr`: Long,`id`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`colorHex`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_compras_core_fn_method_comprascore_create_item(`ptr`: Long,`name`: RustBuffer.ByValue,`categoryId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_compras_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
@@ -903,7 +907,7 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
-    if ((lib.uniffi_compras_core_checksum_method_comprascore_add_category() and 0xFFFF) != 53846) {
+    if ((lib.uniffi_compras_core_checksum_method_comprascore_create_category() and 0xFFFF) != 46646) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_compras_core_checksum_method_comprascore_delete_category() and 0xFFFF) != 14359) {
@@ -916,6 +920,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_compras_core_checksum_method_comprascore_update_category() and 0xFFFF) != 7439) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_compras_core_checksum_method_comprascore_create_item() and 0xFFFF) != 20048) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_compras_core_checksum_constructor_comprascore_init() and 0xFFFF) != 3969) {
@@ -1233,7 +1240,7 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
 
 public interface ComprasCoreInterface {
     
-    fun `addCategory`(`name`: kotlin.String, `colorHex`: kotlin.String): Category
+    fun `createCategory`(`name`: kotlin.String, `colorHex`: kotlin.String): Category
     
     /**
      * Soft delete: the row stays marked with `deleted_at`.
@@ -1248,6 +1255,12 @@ public interface ComprasCoreInterface {
     fun `reorderCategories`(`ids`: List<kotlin.String>)
     
     fun `updateCategory`(`id`: kotlin.String, `name`: kotlin.String, `colorHex`: kotlin.String): Category
+    
+    /**
+     * Fails with `NotFound` if the category is unknown or deleted,
+     * and with `AlreadyExists` if an item that isn't deleted has the same name (normalized)
+     */
+    fun `createItem`(`name`: kotlin.String, `categoryId`: kotlin.String?): Item
     
     companion object
 }
@@ -1359,11 +1372,11 @@ open class ComprasCore: Disposable, AutoCloseable, ComprasCoreInterface
     }
 
     
-    @Throws(CoreException::class)override fun `addCategory`(`name`: kotlin.String, `colorHex`: kotlin.String): Category {
+    @Throws(CoreException::class)override fun `createCategory`(`name`: kotlin.String, `colorHex`: kotlin.String): Category {
             return FfiConverterTypeCategory.lift(
     callWithHandle {
     uniffiRustCallWithError(CoreException) { _status ->
-    UniffiLib.uniffi_compras_core_fn_method_comprascore_add_category(
+    UniffiLib.uniffi_compras_core_fn_method_comprascore_create_category(
         it,
         
         FfiConverterString.lower(`name`),
@@ -1433,6 +1446,26 @@ open class ComprasCore: Disposable, AutoCloseable, ComprasCoreInterface
         FfiConverterString.lower(`id`),
         FfiConverterString.lower(`name`),
         FfiConverterString.lower(`colorHex`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Fails with `NotFound` if the category is unknown or deleted,
+     * and with `AlreadyExists` if an item that isn't deleted has the same name (normalized)
+     */
+    @Throws(CoreException::class)override fun `createItem`(`name`: kotlin.String, `categoryId`: kotlin.String?): Item {
+            return FfiConverterTypeItem.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_compras_core_fn_method_comprascore_create_item(
+        it,
+        
+        FfiConverterString.lower(`name`),
+        FfiConverterOptionalString.lower(`categoryId`),_status)
 }
     }
     )
@@ -1534,6 +1567,49 @@ public object FfiConverterTypeCategory: FfiConverterRustBuffer<Category> {
 
 
 
+data class Item (
+    var `id`: kotlin.String
+    , 
+    var `name`: kotlin.String
+    , 
+    var `categoryId`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeItem: FfiConverterRustBuffer<Item> {
+    override fun read(buf: ByteBuffer): Item {
+        return Item(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: Item) = (
+            FfiConverterString.allocationSize(value.`id`) +
+            FfiConverterString.allocationSize(value.`name`) +
+            FfiConverterOptionalString.allocationSize(value.`categoryId`)
+    )
+
+    override fun write(value: Item, buf: ByteBuffer) {
+            FfiConverterString.write(value.`id`, buf)
+            FfiConverterString.write(value.`name`, buf)
+            FfiConverterOptionalString.write(value.`categoryId`, buf)
+    }
+}
+
+
+
 
 
 sealed class CoreException: kotlin.Exception() {
@@ -1547,6 +1623,12 @@ sealed class CoreException: kotlin.Exception() {
     }
     
     class NotFound(
+        ) : CoreException() {
+        override val message
+            get() = ""
+    }
+    
+    class AlreadyExists(
         ) : CoreException() {
         override val message
             get() = ""
@@ -1575,6 +1657,7 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
                 FfiConverterString.read(buf),
                 )
             2 -> CoreException.NotFound()
+            3 -> CoreException.AlreadyExists()
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
         }
     }
@@ -1587,6 +1670,10 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
                 + FfiConverterString.allocationSize(value.`errorMessage`)
             )
             is CoreException.NotFound -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+            )
+            is CoreException.AlreadyExists -> (
                 // Add the size for the Int that specifies the variant plus the size needed for all fields
                 4UL
             )
@@ -1604,9 +1691,45 @@ public object FfiConverterTypeCoreError : FfiConverterRustBuffer<CoreException> 
                 buf.putInt(2)
                 Unit
             }
+            is CoreException.AlreadyExists -> {
+                buf.putInt(3)
+                Unit
+            }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?> {
+    override fun read(buf: ByteBuffer): kotlin.String? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterString.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.String?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterString.allocationSize(value)
+        }
+    }
+
+    override fun write(value: kotlin.String?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterString.write(value, buf)
+        }
+    }
 }
 
 

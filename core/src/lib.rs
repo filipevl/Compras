@@ -2,11 +2,14 @@ uniffi::setup_scaffolding!();
 
 mod categories;
 mod error;
+mod items;
 
 use crate::error::CoreError;
 use rusqlite::Connection;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
+use unicode_normalization::char::is_combining_mark;
+use unicode_normalization::UnicodeNormalization;
 
 #[derive(uniffi::Object)]
 pub struct ComprasCore {
@@ -33,7 +36,6 @@ impl ComprasCore {
 }
 
 impl ComprasCore {
-
     // If code panicked while holding it, the mutex is "poisoned" but the connection itself is fine,
     // so carry on with it.
     fn db(&self) -> MutexGuard<'_, Connection> {
@@ -77,9 +79,22 @@ impl ComprasCore {
     }
 }
 
+/// SQLite has no date type, so we store them milliseconds since 1970 (UTC): easy to compare and sort.
 fn now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .expect("The system clock is set before 1970")
         .as_millis() as i64
+}
+
+/// Normalize strings to be used for search and compare: single spaces, lowercase, no accents.
+/// `nfd()` splits each letter into its base letter and accent marks which are then dropped.
+fn normalize(name: &str) -> String {
+    name.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+        .nfd()
+        .filter(|letter| !is_combining_mark(*letter))
+        .collect()
 }

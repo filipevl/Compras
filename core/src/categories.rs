@@ -39,7 +39,7 @@ impl ComprasCore {
         Ok(categories)
     }
 
-    pub fn add_category(&self, name: String, color_hex: String) -> Result<Category, CoreError> {
+    pub fn create_category(&self, name: String, color_hex: String) -> Result<Category, CoreError> {
         let conn = self.db();
         let id = Uuid::new_v4().to_string();
 
@@ -137,7 +137,7 @@ mod tests {
     fn core_with_bakery() -> (Arc<ComprasCore>, Category) {
         let core = ComprasCore::init(":memory:".to_string(), "en".into()).unwrap();
         core.db().execute("DELETE FROM categories", []).unwrap();
-        let bakery = core.add_category("Bakery".into(), "#C08040".into()).unwrap();
+        let bakery = core.create_category("Bakery".into(), "#C08040".into()).unwrap();
 
         (core, bakery)
     }
@@ -151,7 +151,7 @@ mod tests {
     }
 
     #[test]
-    fn add_returns_the_new_category() {
+    fn create_returns_the_new_category() {
         let (core, bakery) = core_with_bakery();
         let categories = core.get_categories().unwrap();
 
@@ -163,10 +163,10 @@ mod tests {
     }
 
     #[test]
-    fn lists_in_the_order_they_were_added() {
+    fn lists_in_the_order_they_were_created() {
         let (core, _) = core_with_bakery();
-        core.add_category("Frozen".into(), "#C08041".into()).unwrap();
-        core.add_category("Drinks".into(), "#C08042".into()).unwrap();
+        core.create_category("Frozen".into(), "#C08041".into()).unwrap();
+        core.create_category("Drinks".into(), "#C08042".into()).unwrap();
 
         let names = names(&core);
 
@@ -225,8 +225,8 @@ mod tests {
     #[test]
     fn reorder_sets_the_new_store_order() {
         let (core, bakery) = core_with_bakery();
-        let frozen = core.add_category("Frozen".into(), "#C08041".into()).unwrap();
-        let drinks = core.add_category("Drinks".into(), "#C08042".into()).unwrap();
+        let frozen = core.create_category("Frozen".into(), "#C08041".into()).unwrap();
+        let drinks = core.create_category("Drinks".into(), "#C08042".into()).unwrap();
 
         core.reorder_categories(vec![drinks.id, bakery.id, frozen.id]).unwrap();
 
@@ -238,7 +238,7 @@ mod tests {
     #[test]
     fn reorder_with_an_unknown_id_changes_nothing() {
         let (core, bakery) = core_with_bakery();
-        let frozen = core.add_category("Frozen".into(), "#C08041".into()).unwrap();
+        let frozen = core.create_category("Frozen".into(), "#C08041".into()).unwrap();
 
         let reorder = core.reorder_categories(vec![frozen.id, "nope".into(), bakery.id]);
         let names = names(&core);
@@ -266,7 +266,7 @@ mod tests {
     }
 
     #[test]
-    fn defaults_are_never_added_again() {
+    fn defaults_are_never_created_again() {
         let core = ComprasCore::init(":memory:".into(), "en".into()).unwrap();
         let bakery = core.get_categories().unwrap()[1].id.clone();
         core.delete_category(bakery).unwrap();

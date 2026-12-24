@@ -4,6 +4,8 @@ pub enum CoreError {
     Database { error_message: String },
     #[error("Not found")]
     NotFound,
+    #[error("Already exists")]
+    AlreadyExists,
 }
 
 impl From<rusqlite::Error> for CoreError {
