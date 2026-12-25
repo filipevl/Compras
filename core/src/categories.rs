@@ -1,8 +1,8 @@
 use crate::error::CoreError;
-use crate::{now, ComprasCore};
+use crate::{normalize, now, ComprasCore};
 use uuid::Uuid;
 
-#[derive(uniffi::Record, Debug, Clone)]
+#[derive(uniffi::Record, Debug)]
 pub struct Category {
     pub id: String,
     pub name: String,
@@ -39,16 +39,35 @@ impl ComprasCore {
         Ok(categories)
     }
 
+    /// Fails with `AlreadyExists` if a category that isn't deleted has the same name (normalized)
     pub fn create_category(&self, name: String, color_hex: String) -> Result<Category, CoreError> {
         let conn = self.db();
+        let name = name.trim().to_string();
+        let normalized_name = normalize(&name);
+
+        let name_taken: bool = conn.query_row(
+            "SELECT EXISTS (
+                SELECT 1
+                FROM categories
+                WHERE normalized_name = ?1
+                    AND deleted_at IS NULL
+            )",
+            rusqlite::params![normalized_name],
+            |row| row.get(0),
+        )?;
+
+        if name_taken {
+            return Err(CoreError::AlreadyExists);
+        }
+
         let id = Uuid::new_v4().to_string();
 
         conn.execute(
             "INSERT INTO categories
-            (id, name, color_hex, position, created_at, updated_at)
+            (id, name, normalized_name, color_hex, position, created_at, updated_at)
             VALUES
-            (?1, ?2, ?3, (SELECT COALESCE(MAX(position), 0) + 1 FROM categories), ?4, ?4)",
-            rusqlite::params![id, name, color_hex, now()],
+            (?1, ?2, ?3, ?4, (SELECT COALESCE(MAX(position), 0) + 1 FROM categories), ?5, ?5)",
+            rusqlite::params![id, name, normalized_name, color_hex, now()],
         )?;
 
         Ok(Category {
@@ -58,6 +77,8 @@ impl ComprasCore {
         })
     }
 
+    /// Fails with `NotFound` if the category is unknown or deleted, and with `AlreadyExists` if
+    /// *another* category that isn't deleted has the same name (normalized).
     pub fn update_category(
         &self,
         id: String,
@@ -65,12 +86,30 @@ impl ComprasCore {
         color_hex: String,
     ) -> Result<Category, CoreError> {
         let conn = self.db();
+        let name = name.trim().to_string();
+        let normalized_name = normalize(&name);
+
+        let name_taken: bool = conn.query_row(
+            "SELECT EXISTS (
+                SELECT 1
+                FROM categories
+                WHERE id != ?1
+                    AND normalized_name = ?2
+                    AND deleted_at IS NULL
+            )",
+            rusqlite::params![id, normalized_name],
+            |row| row.get(0),
+        )?;
+
+        if name_taken {
+            return Err(CoreError::AlreadyExists);
+        }
 
         let changed = conn.execute(
             "UPDATE categories
-            SET name = ?1, color_hex = ?2, updated_at = ?3
-            WHERE id = ?4 AND deleted_at IS NULL",
-            rusqlite::params![name, color_hex, now(), id],
+            SET name = ?1, normalized_name = ?2, color_hex = ?3, updated_at = ?4
+            WHERE id = ?5 AND deleted_at IS NULL",
+            rusqlite::params![name, normalized_name, color_hex, now(), id],
         )?;
 
         if changed == 0 {
@@ -129,7 +168,7 @@ impl ComprasCore {
 #[cfg(test)]
 mod tests {
     use crate::error::CoreError;
-    use crate::ComprasCore;
+    use crate::{normalize, ComprasCore};
     use std::sync::Arc;
     use super::Category;
 
@@ -267,12 +306,83 @@ mod tests {
 
     #[test]
     fn defaults_are_never_created_again() {
-        let core = ComprasCore::init(":memory:".into(), "en".into()).unwrap();
+        let core = ComprasCore::init(":memory:".into(), "pt".into()).unwrap();
         let bakery = core.get_categories().unwrap()[1].id.clone();
         core.delete_category(bakery).unwrap();
 
         ComprasCore::run_migrations(&mut core.db(), "en").unwrap(); // what every later launch does
-
+        
         assert_eq!(core.get_categories().unwrap().len(), 8, "Bakery stays deleted");
+    }
+
+    #[test]
+    fn default_categories_have_their_normalized_names() {
+        for language in ["en", "pt"] {
+            let core = ComprasCore::init(":memory:".into(), language.into()).unwrap();
+            let conn = core.db();
+            let mut statement = conn
+                .prepare("SELECT name, normalized_name FROM categories")
+                .unwrap();
+
+            let rows: Vec<(String, String)> = statement
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+                .unwrap()
+                .collect::<Result<_, _>>()
+                .unwrap();
+
+            assert_eq!(rows.len(), 9);
+
+            for (name, normalized_name) in rows {
+                assert_eq!(normalized_name, normalize(&name), "{language}: {name}");
+            }
+        }
+    }
+
+    #[test]
+    fn names_are_unique_ignoring_case_accents_and_spaces() {
+        let (core, _) = core_with_bakery();
+        let dairy = core.create_category(" Laticínios ".into(), "#C08041".into()).unwrap();
+
+        assert_eq!(dairy.name, "Laticínios", "no spaces around the name");
+
+        for name in ["BAKERY", " laticinios "] {
+            let create = core.create_category(name.into(), "#C08042".into());
+
+            assert!(matches!(create, Err(CoreError::AlreadyExists)), "{name}");
+        }
+    }
+
+    #[test]
+    fn renaming_to_a_taken_name_fails_but_a_category_keeps_its_own() {
+        let (core, bakery) = core_with_bakery();
+        let frozen = core.create_category("Frozen".into(), "#C08041".into()).unwrap();
+
+        let rename = core.update_category(frozen.id, "bakery".into(), "#C08041".into());
+        let recolor = core.update_category(bakery.id, "BAKERY".into(), "#A12345".into());
+
+        assert!(matches!(rename, Err(CoreError::AlreadyExists)));
+        assert!(recolor.is_ok(), "its own name doesn't count");
+    }
+
+    #[test]
+    fn a_renamed_category_frees_its_old_name() {
+        let (core, bakery) = core_with_bakery();
+        core.update_category(bakery.id, "Padaria".into(), "#C08040".into()).unwrap();
+
+        let old_name = core.create_category("Bakery".into(), "#C08041".into());
+        let new_name = core.create_category("padaria".into(), "#C08042".into());
+
+        assert!(old_name.is_ok(), "the old name is free");
+        assert!(matches!(new_name, Err(CoreError::AlreadyExists)), "the new name is taken");
+    }
+
+    #[test]
+    fn a_deleted_category_frees_its_name() {
+        let (core, bakery) = core_with_bakery();
+        core.delete_category(bakery.id).unwrap();
+
+        let new_bakery = core.create_category("Bakery".into(), "#C08040".into());
+
+        assert!(new_bakery.is_ok());
     }
 }

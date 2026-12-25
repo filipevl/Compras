@@ -907,7 +907,7 @@ private fun uniffiCheckContractApiVersion(lib: IntegrityCheckingUniffiLib) {
 }
 @Suppress("UNUSED_PARAMETER")
 private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
-    if ((lib.uniffi_compras_core_checksum_method_comprascore_create_category() and 0xFFFF) != 46646) {
+    if ((lib.uniffi_compras_core_checksum_method_comprascore_create_category() and 0xFFFF) != 63136) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_compras_core_checksum_method_comprascore_delete_category() and 0xFFFF) != 14359) {
@@ -919,7 +919,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_compras_core_checksum_method_comprascore_reorder_categories() and 0xFFFF) != 56722) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_compras_core_checksum_method_comprascore_update_category() and 0xFFFF) != 7439) {
+    if ((lib.uniffi_compras_core_checksum_method_comprascore_update_category() and 0xFFFF) != 33691) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_compras_core_checksum_method_comprascore_create_item() and 0xFFFF) != 20048) {
@@ -1240,6 +1240,9 @@ public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
 
 public interface ComprasCoreInterface {
     
+    /**
+     * Fails with `AlreadyExists` if a category that isn't deleted has the same name (normalized)
+     */
     fun `createCategory`(`name`: kotlin.String, `colorHex`: kotlin.String): Category
     
     /**
@@ -1254,6 +1257,10 @@ public interface ComprasCoreInterface {
     
     fun `reorderCategories`(`ids`: List<kotlin.String>)
     
+    /**
+     * Fails with `NotFound` if the category is unknown or deleted, and with `AlreadyExists` if
+     * *another* category that isn't deleted has the same name (normalized).
+     */
     fun `updateCategory`(`id`: kotlin.String, `name`: kotlin.String, `colorHex`: kotlin.String): Category
     
     /**
@@ -1372,6 +1379,9 @@ open class ComprasCore: Disposable, AutoCloseable, ComprasCoreInterface
     }
 
     
+    /**
+     * Fails with `AlreadyExists` if a category that isn't deleted has the same name (normalized)
+     */
     @Throws(CoreException::class)override fun `createCategory`(`name`: kotlin.String, `colorHex`: kotlin.String): Category {
             return FfiConverterTypeCategory.lift(
     callWithHandle {
@@ -1436,6 +1446,10 @@ open class ComprasCore: Disposable, AutoCloseable, ComprasCoreInterface
     
 
     
+    /**
+     * Fails with `NotFound` if the category is unknown or deleted, and with `AlreadyExists` if
+     * *another* category that isn't deleted has the same name (normalized).
+     */
     @Throws(CoreException::class)override fun `updateCategory`(`id`: kotlin.String, `name`: kotlin.String, `colorHex`: kotlin.String): Category {
             return FfiConverterTypeCategory.lift(
     callWithHandle {
