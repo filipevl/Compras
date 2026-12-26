@@ -1,7 +1,7 @@
 use crate::categories::Category;
 use crate::error::CoreError;
 use crate::{normalize, now, ComprasCore};
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use uuid::Uuid;
 
 #[derive(uniffi::Record, Debug)]
@@ -145,6 +145,67 @@ impl ComprasCore {
         })
     }
 
+    pub fn update_item(
+        &self,
+        id: String,
+        name: String,
+        category_id: Option<String>,
+    ) -> Result<Item, CoreError> {
+        let conn = self.db();
+        let name = name.trim().to_string();
+        let normalized_name = normalize(&name);
+
+        if let Some(category_id) = &category_id {
+            if !category_exists(&conn, category_id)? {
+                return Err(CoreError::NotFound);
+            }
+        }
+
+        let taken: bool = conn.query_row(
+            "SELECT EXISTS (
+                SELECT 1
+                FROM items
+                WHERE normalized_name = ?1
+                    AND id != ?2
+                    AND deleted_at IS NULL
+            )",
+            rusqlite::params![normalized_name, id],
+            |row| row.get(0),
+        )?;
+
+        if taken {
+            return Err(CoreError::AlreadyExists);
+        }
+
+        let item = conn.query_row(
+            "UPDATE items
+            SET name = ?1, normalized_name = ?2, category_id = ?3, updated_at = ?4
+            WHERE id = ?5 AND deleted_at IS NULL
+            RETURNING id, name, category_id, needed",
+            rusqlite::params![name, normalized_name, category_id, now(), id],
+            Item::from_row,
+        ).optional()?;
+
+        item.ok_or(CoreError::NotFound)
+    }
+
+    pub fn delete_item(&self, id: String) -> Result<(), CoreError> {
+        let conn = self.db();
+
+        let changed = conn.execute(
+            "UPDATE items
+            SET deleted_at = ?1, updated_at = ?1
+            WHERE id = ?2 AND deleted_at IS NULL",
+            rusqlite::params![now(), id],
+        )?;
+
+        if changed == 0 {
+            return Err(CoreError::NotFound);
+        }
+
+        Ok(())
+    }
+
     pub fn mark_needed(&self, id: String) -> Result<(), CoreError> {
         let conn = self.db();
 
@@ -280,13 +341,7 @@ mod tests {
         let core = new_core();
         let milk = core.create_item("Milk".into(), None).unwrap();
 
-        // A soft delete by hand, until delete_item exists.
-        core.db()
-            .execute(
-                "UPDATE items SET deleted_at = 1 WHERE id = ?1",
-                rusqlite::params![milk.id],
-            )
-            .unwrap();
+        core.delete_item(milk.id.clone()).unwrap();
 
         let new_milk = core.create_item("Milk".into(), None).unwrap();
 
@@ -327,17 +382,16 @@ mod tests {
         let core = new_core();
         let milk = core.create_item("Milk".into(), None).unwrap();
 
-        // A soft delete by hand, until delete_item exists.
-        core.db()
-            .execute(
-                "UPDATE items SET deleted_at = 1 WHERE id = ?1",
-                rusqlite::params![milk.id],
-            )
-            .unwrap();
+        core.delete_item(milk.id.clone()).unwrap();
 
         for id in [milk.id, "nope".to_string()] {
             assert!(matches!(core.mark_needed(id.clone()), Err(CoreError::NotFound)));
-            assert!(matches!(core.mark_not_needed(id), Err(CoreError::NotFound)));
+            assert!(matches!(core.mark_not_needed(id.clone()), Err(CoreError::NotFound)));
+
+            let update = core.update_item(id.clone(), "Oat milk".into(), None);
+            assert!(matches!(update, Err(CoreError::NotFound)));
+
+            assert!(matches!(core.delete_item(id), Err(CoreError::NotFound)));
         }
     }
 
@@ -388,5 +442,77 @@ mod tests {
         assert!(home.has_others_category);
         assert_eq!(home.items[0].name, "Bread");
         assert_eq!(home.items[0].category_id, None);
+    }
+
+    #[test]
+    fn update_changes_the_name_and_category() {
+        let core = new_core();
+        let bakery = core.get_categories().unwrap()[1].id.clone();
+        let milk = core.create_item("Milk".into(), None).unwrap();
+        core.mark_not_needed(milk.id.clone()).unwrap();
+
+        let updated = core
+            .update_item(milk.id, " Oat milk ".into(), Some(bakery.clone()))
+            .unwrap();
+
+        assert_eq!(updated.name, "Oat milk", "no spaces around the name");
+        assert_eq!(updated.category_id, Some(bakery));
+        assert!(!updated.needed, "editing doesn't put it back on the list");
+        assert_eq!(home_names(&core, CategoryFilter::All), ["Oat milk"]);
+    }
+
+    #[test]
+    fn renaming_to_a_taken_name_fails_but_an_item_keeps_its_own() {
+        let core = new_core();
+        let milk = core.create_item("Milk".into(), None).unwrap();
+        let bread = core.create_item("Bread".into(), None).unwrap();
+
+        let rename = core.update_item(bread.id, "milk".into(), None);
+        let recase = core.update_item(milk.id, "MILK".into(), None);
+
+        assert!(matches!(rename, Err(CoreError::AlreadyExists)));
+        assert!(recase.is_ok(), "its own name doesn't count");
+    }
+
+    #[test]
+    fn a_renamed_item_frees_its_old_name() {
+        let core = new_core();
+        let milk = core.create_item("Milk".into(), None).unwrap();
+        core.update_item(milk.id, "Oat milk".into(), None).unwrap();
+
+        let old_name = core.create_item("Milk".into(), None);
+        let new_name = core.create_item("oat milk".into(), None);
+
+        assert!(old_name.is_ok(), "the old name is free");
+        assert!(matches!(new_name, Err(CoreError::AlreadyExists)), "the new name is taken");
+    }
+
+    #[test]
+    fn update_refuses_a_deleted_or_unknown_category() {
+        let core = new_core();
+        let bakery = core.get_categories().unwrap()[1].id.clone();
+        let milk = core.create_item("Milk".into(), None).unwrap();
+        core.delete_category(bakery.clone()).unwrap();
+
+        for category_id in [bakery, "nope".to_string()] {
+            let update = core.update_item(milk.id.clone(), "Milk".into(), Some(category_id));
+
+            assert!(matches!(update, Err(CoreError::NotFound)));
+        }
+    }
+
+    #[test]
+    fn delete_hides_the_item_but_keeps_the_row() {
+        let core = new_core();
+        let milk = core.create_item("Milk".into(), None).unwrap();
+
+        core.delete_item(milk.id).unwrap();
+        let rows: i64 = core
+            .db()
+            .query_row("SELECT COUNT(*) FROM items", [], |row| row.get(0))
+            .unwrap();
+
+        assert!(core.get_home_list(CategoryFilter::All).unwrap().items.is_empty());
+        assert_eq!(rows, 1, "a soft delete keeps the row");
     }
 }

@@ -747,11 +747,15 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_compras_core_checksum_method_comprascore_create_item(
     ): Int
+    external fun uniffi_compras_core_checksum_method_comprascore_delete_item(
+    ): Int
     external fun uniffi_compras_core_checksum_method_comprascore_get_home_list(
     ): Int
     external fun uniffi_compras_core_checksum_method_comprascore_mark_needed(
     ): Int
     external fun uniffi_compras_core_checksum_method_comprascore_mark_not_needed(
+    ): Int
+    external fun uniffi_compras_core_checksum_method_comprascore_update_item(
     ): Int
     external fun uniffi_compras_core_checksum_constructor_comprascore_init(
     ): Int
@@ -794,12 +798,16 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_compras_core_fn_method_comprascore_create_item(`ptr`: Long,`name`: RustBuffer.ByValue,`categoryId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_compras_core_fn_method_comprascore_delete_item(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun uniffi_compras_core_fn_method_comprascore_get_home_list(`ptr`: Long,`filter`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_compras_core_fn_method_comprascore_mark_needed(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_compras_core_fn_method_comprascore_mark_not_needed(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_compras_core_fn_method_comprascore_update_item(`ptr`: Long,`id`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`categoryId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun ffi_compras_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_compras_core_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: Pointer, 
@@ -937,6 +945,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_compras_core_checksum_method_comprascore_create_item() and 0xFFFF) != 20048) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_compras_core_checksum_method_comprascore_delete_item() and 0xFFFF) != 19503) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_compras_core_checksum_method_comprascore_get_home_list() and 0xFFFF) != 64228) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -944,6 +955,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_compras_core_checksum_method_comprascore_mark_not_needed() and 0xFFFF) != 10306) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_compras_core_checksum_method_comprascore_update_item() and 0xFFFF) != 10256) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_compras_core_checksum_constructor_comprascore_init() and 0xFFFF) != 3969) {
@@ -1314,11 +1328,15 @@ public interface ComprasCoreInterface {
      */
     fun `createItem`(`name`: kotlin.String, `categoryId`: kotlin.String?): Item
     
+    fun `deleteItem`(`id`: kotlin.String)
+    
     fun `getHomeList`(`filter`: CategoryFilter): HomeList
     
     fun `markNeeded`(`id`: kotlin.String)
     
     fun `markNotNeeded`(`id`: kotlin.String)
+    
+    fun `updateItem`(`id`: kotlin.String, `name`: kotlin.String, `categoryId`: kotlin.String?): Item
     
     companion object
 }
@@ -1539,6 +1557,20 @@ open class ComprasCore: Disposable, AutoCloseable, ComprasCoreInterface
     
 
     
+    @Throws(CoreException::class)override fun `deleteItem`(`id`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_compras_core_fn_method_comprascore_delete_item(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    
+    
+
+    
     @Throws(CoreException::class)override fun `getHomeList`(`filter`: CategoryFilter): HomeList {
             return FfiConverterTypeHomeList.lift(
     callWithHandle {
@@ -1579,6 +1611,23 @@ open class ComprasCore: Disposable, AutoCloseable, ComprasCoreInterface
 }
     }
     
+    
+
+    
+    @Throws(CoreException::class)override fun `updateItem`(`id`: kotlin.String, `name`: kotlin.String, `categoryId`: kotlin.String?): Item {
+            return FfiConverterTypeItem.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_compras_core_fn_method_comprascore_update_item(
+        it,
+        
+        FfiConverterString.lower(`id`),
+        FfiConverterString.lower(`name`),
+        FfiConverterOptionalString.lower(`categoryId`),_status)
+}
+    }
+    )
+    }
     
 
     
