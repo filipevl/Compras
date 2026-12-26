@@ -1,6 +1,7 @@
-use rusqlite::Connection;
+use crate::categories::Category;
 use crate::error::CoreError;
 use crate::{normalize, now, ComprasCore};
+use rusqlite::Connection;
 use uuid::Uuid;
 
 #[derive(uniffi::Record, Debug)]
@@ -8,10 +9,92 @@ pub struct Item {
     pub id: String,
     pub name: String,
     pub category_id: Option<String>,
+    pub needed: bool,
+}
+
+impl Item {
+    fn from_row(row: &rusqlite::Row) -> rusqlite::Result<Self> {
+        Ok(Self {
+            id: row.get("id")?,
+            name: row.get("name")?,
+            category_id: row.get("category_id")?,
+            needed: row.get("needed")?,
+        })
+    }
+}
+
+#[derive(uniffi::Enum, Debug)]
+pub enum CategoryFilter {
+    All,
+    Category { id: String },
+    Other,
+}
+
+#[derive(uniffi::Record, Debug)]
+pub struct HomeList {
+    pub categories: Vec<Category>,
+    pub has_others_category: bool, // Whether to show the Other chip (false if all items have categories)
+    pub items: Vec<Item>,
 }
 
 #[uniffi::export]
 impl ComprasCore {
+    pub fn get_home_list(&self, filter: CategoryFilter) -> Result<HomeList, CoreError> {
+        let conn = self.db();
+
+        let (condition, category_id) = match &filter {
+            CategoryFilter::All => ("", None),
+            CategoryFilter::Category { id } => ("AND category_id = ?1", Some(id.as_str())),
+            CategoryFilter::Other => ("AND category_id IS NULL", None),
+        };
+
+        let mut statement = conn.prepare(&format!(
+            "SELECT id, name, category_id, needed
+            FROM items
+            WHERE deleted_at IS NULL
+                {condition}
+            ORDER BY needed, normalized_name",
+        ))?;
+
+        let items = statement
+            .query_map(rusqlite::params_from_iter(category_id), Item::from_row)?
+            .collect::<Result<Vec<_>, _>>()?;
+
+        let mut statement = conn.prepare(
+            "SELECT id, name, color_hex
+            FROM categories
+            WHERE deleted_at IS NULL
+                AND EXISTS (
+                    SELECT 1
+                    FROM items
+                    WHERE items.category_id = categories.id
+                        AND items.deleted_at IS NULL
+                )
+            ORDER BY position",
+        )?;
+
+        let categories = statement
+            .query_map([], Category::from_row)?
+            .collect::<Result<Vec<_>, _>>()?;
+
+        let has_others_category: bool = conn.query_row(
+            "SELECT EXISTS (
+                SELECT 1
+                FROM items
+                WHERE deleted_at IS NULL
+                    AND category_id IS NULL
+            )",
+            [],
+            |row| row.get(0),
+        )?;
+
+        Ok(HomeList {
+            categories,
+            has_others_category,
+            items,
+        })
+    }
+
     /// Fails with `NotFound` if the category is unknown or deleted,
     /// and with `AlreadyExists` if an item that isn't deleted has the same name (normalized)
     pub fn create_item(
@@ -58,7 +141,42 @@ impl ComprasCore {
             id,
             name,
             category_id,
+            needed: true,
         })
+    }
+
+    pub fn mark_needed(&self, id: String) -> Result<(), CoreError> {
+        let conn = self.db();
+
+        let changed = conn.execute(
+            "UPDATE items
+            SET needed = TRUE, updated_at = ?1
+            WHERE id = ?2 AND deleted_at IS NULL",
+            rusqlite::params![now(), id],
+        )?;
+
+        if changed == 0 {
+            return Err(CoreError::NotFound);
+        }
+
+        Ok(())
+    }
+
+    pub fn mark_not_needed(&self, id: String) -> Result<(), CoreError> {
+        let conn = self.db();
+
+        let changed = conn.execute(
+            "UPDATE items
+            SET needed = FALSE, updated_at = ?1
+            WHERE id = ?2 AND deleted_at IS NULL",
+            rusqlite::params![now(), id],
+        )?;
+
+        if changed == 0 {
+            return Err(CoreError::NotFound);
+        }
+
+        Ok(())
     }
 }
 
@@ -80,9 +198,19 @@ mod tests {
     use crate::error::CoreError;
     use crate::ComprasCore;
     use std::sync::Arc;
+    use super::CategoryFilter;
 
     fn new_core() -> Arc<ComprasCore> {
         ComprasCore::init(":memory:".into(), "en".into()).unwrap()
+    }
+
+    fn home_names(core: &ComprasCore, filter: CategoryFilter) -> Vec<String> {
+        core.get_home_list(filter)
+            .unwrap()
+            .items
+            .into_iter()
+            .map(|item| item.name)
+            .collect()
     }
 
     #[test]
@@ -163,5 +291,102 @@ mod tests {
         let new_milk = core.create_item("Milk".into(), None).unwrap();
 
         assert_ne!(new_milk.id, milk.id);
+    }
+
+    #[test]
+    fn home_list_shows_items_off_the_list_first_then_alphabetically() {
+        let core = new_core();
+        let milk = core.create_item("Milk".into(), None).unwrap();
+        core.create_item("Bread".into(), None).unwrap();
+        let water = core.create_item("Água".into(), None).unwrap();
+
+        core.mark_not_needed(milk.id).unwrap();
+        core.mark_not_needed(water.id).unwrap();
+
+        assert_eq!(home_names(&core, CategoryFilter::All), ["Água", "Milk", "Bread"]);
+    }
+
+    #[test]
+    fn mark_needed_and_mark_not_needed_switch_the_flag() {
+        let core = new_core();
+        let milk = core.create_item("Milk".into(), None).unwrap();
+
+        core.mark_not_needed(milk.id.clone()).unwrap();
+        core.mark_not_needed(milk.id.clone()).unwrap(); // twice is harmless
+        let not_needed = core.get_home_list(CategoryFilter::All).unwrap().items[0].needed;
+
+        core.mark_needed(milk.id).unwrap();
+        let needed = core.get_home_list(CategoryFilter::All).unwrap().items[0].needed;
+
+        assert!(!not_needed);
+        assert!(needed);
+    }
+
+    #[test]
+    fn unknown_and_deleted_items_are_not_found() {
+        let core = new_core();
+        let milk = core.create_item("Milk".into(), None).unwrap();
+
+        // A soft delete by hand, until delete_item exists.
+        core.db()
+            .execute(
+                "UPDATE items SET deleted_at = 1 WHERE id = ?1",
+                rusqlite::params![milk.id],
+            )
+            .unwrap();
+
+        for id in [milk.id, "nope".to_string()] {
+            assert!(matches!(core.mark_needed(id.clone()), Err(CoreError::NotFound)));
+            assert!(matches!(core.mark_not_needed(id), Err(CoreError::NotFound)));
+        }
+    }
+
+    #[test]
+    fn the_filter_keeps_one_category_or_other() {
+        let core = new_core();
+        let bakery = core.get_categories().unwrap()[1].id.clone();
+        core.create_item("Bread".into(), Some(bakery.clone())).unwrap();
+        core.create_item("Salt".into(), None).unwrap();
+
+        assert_eq!(home_names(&core, CategoryFilter::All), ["Bread", "Salt"]);
+        assert_eq!(home_names(&core, CategoryFilter::Category { id: bakery }), ["Bread"]);
+        assert_eq!(home_names(&core, CategoryFilter::Other), ["Salt"]);
+    }
+
+    #[test]
+    fn chips_are_the_categories_with_items_and_other() {
+        let core = new_core();
+        let categories = core.get_categories().unwrap();
+        core.create_item("Milk".into(), Some(categories[3].id.clone())).unwrap(); // Dairy & eggs
+        core.create_item("Bread".into(), Some(categories[1].id.clone())).unwrap(); // Bakery
+
+        let home = core.get_home_list(CategoryFilter::All).unwrap();
+        let chips: Vec<String> = home
+            .categories
+            .into_iter()
+            .map(|category| category.name)
+            .collect();
+
+        assert_eq!(chips, ["Bakery", "Dairy & eggs"], "store order, only those with items");
+        assert!(!home.has_others_category);
+
+        core.create_item("Salt".into(), None).unwrap();
+
+        assert!(core.get_home_list(CategoryFilter::All).unwrap().has_others_category);
+    }
+
+    #[test]
+    fn deleting_a_category_moves_its_items_to_other() {
+        let core = new_core();
+        let bakery = core.get_categories().unwrap()[1].id.clone();
+        core.create_item("Bread".into(), Some(bakery.clone())).unwrap();
+
+        core.delete_category(bakery).unwrap();
+        let home = core.get_home_list(CategoryFilter::Other).unwrap();
+
+        assert!(home.categories.is_empty());
+        assert!(home.has_others_category);
+        assert_eq!(home.items[0].name, "Bread");
+        assert_eq!(home.items[0].category_id, None);
     }
 }

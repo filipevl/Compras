@@ -747,6 +747,12 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_compras_core_checksum_method_comprascore_create_item(
     ): Int
+    external fun uniffi_compras_core_checksum_method_comprascore_get_home_list(
+    ): Int
+    external fun uniffi_compras_core_checksum_method_comprascore_mark_needed(
+    ): Int
+    external fun uniffi_compras_core_checksum_method_comprascore_mark_not_needed(
+    ): Int
     external fun uniffi_compras_core_checksum_constructor_comprascore_init(
     ): Int
     external fun ffi_compras_core_uniffi_contract_version(
@@ -788,6 +794,12 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_compras_core_fn_method_comprascore_create_item(`ptr`: Long,`name`: RustBuffer.ByValue,`categoryId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_compras_core_fn_method_comprascore_get_home_list(`ptr`: Long,`filter`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_compras_core_fn_method_comprascore_mark_needed(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_compras_core_fn_method_comprascore_mark_not_needed(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun ffi_compras_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_compras_core_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: Pointer, 
@@ -910,7 +922,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_compras_core_checksum_method_comprascore_create_category() and 0xFFFF) != 63136) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_compras_core_checksum_method_comprascore_delete_category() and 0xFFFF) != 14359) {
+    if ((lib.uniffi_compras_core_checksum_method_comprascore_delete_category() and 0xFFFF) != 50976) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_compras_core_checksum_method_comprascore_get_categories() and 0xFFFF) != 30372) {
@@ -923,6 +935,15 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_compras_core_checksum_method_comprascore_create_item() and 0xFFFF) != 20048) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_compras_core_checksum_method_comprascore_get_home_list() and 0xFFFF) != 64228) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_compras_core_checksum_method_comprascore_mark_needed() and 0xFFFF) != 58289) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_compras_core_checksum_method_comprascore_mark_not_needed() and 0xFFFF) != 10306) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_compras_core_checksum_constructor_comprascore_init() and 0xFFFF) != 3969) {
@@ -1088,6 +1109,29 @@ private class AndroidSystemCleanable(
 /**
  * @suppress
  */
+public object FfiConverterBoolean: FfiConverter<Boolean, Byte> {
+    override fun lift(value: Byte): Boolean {
+        return value.toInt() != 0
+    }
+
+    override fun read(buf: ByteBuffer): Boolean {
+        return lift(buf.get())
+    }
+
+    override fun lower(value: Boolean): Byte {
+        return if (value) 1.toByte() else 0.toByte()
+    }
+
+    override fun allocationSize(value: Boolean) = 1UL
+
+    override fun write(value: Boolean, buf: ByteBuffer) {
+        buf.put(lower(value))
+    }
+}
+
+/**
+ * @suppress
+ */
 public object FfiConverterString: FfiConverter<String, RustBuffer.ByValue> {
     // Note: we don't inherit from FfiConverterRustBuffer, because we use a
     // special encoding when lowering/lifting.  We can use `RustBuffer.len` to
@@ -1247,6 +1291,7 @@ public interface ComprasCoreInterface {
     
     /**
      * Soft delete: the row stays marked with `deleted_at`.
+     * Items have their category_id removed
      */
     fun `deleteCategory`(`id`: kotlin.String)
     
@@ -1268,6 +1313,12 @@ public interface ComprasCoreInterface {
      * and with `AlreadyExists` if an item that isn't deleted has the same name (normalized)
      */
     fun `createItem`(`name`: kotlin.String, `categoryId`: kotlin.String?): Item
+    
+    fun `getHomeList`(`filter`: CategoryFilter): HomeList
+    
+    fun `markNeeded`(`id`: kotlin.String)
+    
+    fun `markNotNeeded`(`id`: kotlin.String)
     
     companion object
 }
@@ -1400,6 +1451,7 @@ open class ComprasCore: Disposable, AutoCloseable, ComprasCoreInterface
     
     /**
      * Soft delete: the row stays marked with `deleted_at`.
+     * Items have their category_id removed
      */
     @Throws(CoreException::class)override fun `deleteCategory`(`id`: kotlin.String)
         = 
@@ -1484,6 +1536,49 @@ open class ComprasCore: Disposable, AutoCloseable, ComprasCoreInterface
     }
     )
     }
+    
+
+    
+    @Throws(CoreException::class)override fun `getHomeList`(`filter`: CategoryFilter): HomeList {
+            return FfiConverterTypeHomeList.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_compras_core_fn_method_comprascore_get_home_list(
+        it,
+        
+        FfiConverterTypeCategoryFilter.lower(`filter`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(CoreException::class)override fun `markNeeded`(`id`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_compras_core_fn_method_comprascore_mark_needed(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    
+    
+
+    
+    @Throws(CoreException::class)override fun `markNotNeeded`(`id`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_compras_core_fn_method_comprascore_mark_not_needed(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    
     
 
     
@@ -1581,12 +1676,57 @@ public object FfiConverterTypeCategory: FfiConverterRustBuffer<Category> {
 
 
 
+data class HomeList (
+    var `categories`: List<Category>
+    , 
+    var `hasOthersCategory`: kotlin.Boolean
+    , 
+    var `items`: List<Item>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeHomeList: FfiConverterRustBuffer<HomeList> {
+    override fun read(buf: ByteBuffer): HomeList {
+        return HomeList(
+            FfiConverterSequenceTypeCategory.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceTypeItem.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: HomeList) = (
+            FfiConverterSequenceTypeCategory.allocationSize(value.`categories`) +
+            FfiConverterBoolean.allocationSize(value.`hasOthersCategory`) +
+            FfiConverterSequenceTypeItem.allocationSize(value.`items`)
+    )
+
+    override fun write(value: HomeList, buf: ByteBuffer) {
+            FfiConverterSequenceTypeCategory.write(value.`categories`, buf)
+            FfiConverterBoolean.write(value.`hasOthersCategory`, buf)
+            FfiConverterSequenceTypeItem.write(value.`items`, buf)
+    }
+}
+
+
+
 data class Item (
     var `id`: kotlin.String
     , 
     var `name`: kotlin.String
     , 
     var `categoryId`: kotlin.String?
+    , 
+    var `needed`: kotlin.Boolean
     
 ){
     
@@ -1606,21 +1746,111 @@ public object FfiConverterTypeItem: FfiConverterRustBuffer<Item> {
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterOptionalString.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
     override fun allocationSize(value: Item) = (
             FfiConverterString.allocationSize(value.`id`) +
             FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterOptionalString.allocationSize(value.`categoryId`)
+            FfiConverterOptionalString.allocationSize(value.`categoryId`) +
+            FfiConverterBoolean.allocationSize(value.`needed`)
     )
 
     override fun write(value: Item, buf: ByteBuffer) {
             FfiConverterString.write(value.`id`, buf)
             FfiConverterString.write(value.`name`, buf)
             FfiConverterOptionalString.write(value.`categoryId`, buf)
+            FfiConverterBoolean.write(value.`needed`, buf)
     }
 }
+
+
+
+sealed class CategoryFilter {
+    
+    object All : CategoryFilter()
+    
+    
+    data class Category(
+        val `id`: kotlin.String) : CategoryFilter()
+        
+    {
+        
+
+        companion object
+    }
+    
+    object Other : CategoryFilter()
+    
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeCategoryFilter : FfiConverterRustBuffer<CategoryFilter>{
+    override fun read(buf: ByteBuffer): CategoryFilter {
+        return when(buf.getInt()) {
+            1 -> CategoryFilter.All
+            2 -> CategoryFilter.Category(
+                FfiConverterString.read(buf),
+                )
+            3 -> CategoryFilter.Other
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: CategoryFilter): ULong = when(value) {
+        is CategoryFilter.All -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+        is CategoryFilter.Category -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`id`)
+            )
+        }
+        is CategoryFilter.Other -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+    }
+
+    override fun write(value: CategoryFilter, buf: ByteBuffer) {
+        when(value) {
+            is CategoryFilter.All -> {
+                buf.putInt(1)
+                Unit
+            }
+            is CategoryFilter.Category -> {
+                buf.putInt(2)
+                FfiConverterString.write(value.`id`, buf)
+                Unit
+            }
+            is CategoryFilter.Other -> {
+                buf.putInt(3)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+
 
 
 
@@ -1798,6 +2028,34 @@ public object FfiConverterSequenceTypeCategory: FfiConverterRustBuffer<List<Cate
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeCategory.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeItem: FfiConverterRustBuffer<List<Item>> {
+    override fun read(buf: ByteBuffer): List<Item> {
+        val len = buf.getInt()
+        return List<Item>(len) {
+            FfiConverterTypeItem.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<Item>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeItem.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<Item>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeItem.write(it, buf)
         }
     }
 }

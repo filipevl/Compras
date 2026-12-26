@@ -124,19 +124,31 @@ impl ComprasCore {
     }
 
     /// Soft delete: the row stays marked with `deleted_at`.
+    /// Items have their category_id removed
     pub fn delete_category(&self, id: String) -> Result<(), CoreError> {
-        let conn = self.db();
+        let mut conn = self.db();
+        let tx = conn.transaction()?;
+        let timestamp = now();
 
-        let changed = conn.execute(
+        let changed = tx.execute(
             "UPDATE categories
             SET deleted_at = ?1, updated_at = ?1
             WHERE id = ?2 AND deleted_at IS NULL",
-            rusqlite::params![now(), id],
+            rusqlite::params![timestamp, id],
         )?;
 
         if changed == 0 {
-            return Err(CoreError::NotFound);
+            return Err(CoreError::NotFound); // `tx` is rolled back (never commited)
         }
+
+        tx.execute(
+            "UPDATE items
+            SET category_id = NULL, updated_at = ?1
+            WHERE category_id = ?2",
+            rusqlite::params![timestamp, id],
+        )?;
+
+        tx.commit()?;
 
         Ok(())
     }
