@@ -131,9 +131,9 @@ impl ComprasCore {
 
         conn.execute(
             "INSERT INTO items
-            (id, name, normalized_name, category_id, needed, created_at, updated_at)
+            (id, name, normalized_name, category_id, needed, in_cart, created_at, updated_at)
             VALUES
-            (?1, ?2, ?3, ?4, TRUE, ?5, ?5)",
+            (?1, ?2, ?3, ?4, TRUE, FALSE, ?5, ?5)",
             rusqlite::params![id, name, normalized_name, category_id, now()],
         )?;
 
@@ -228,7 +228,7 @@ impl ComprasCore {
 
         let changed = conn.execute(
             "UPDATE items
-            SET needed = FALSE, updated_at = ?1
+            SET needed = FALSE, in_cart = FALSE, updated_at = ?1
             WHERE id = ?2 AND deleted_at IS NULL",
             rusqlite::params![now(), id],
         )?;

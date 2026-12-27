@@ -757,6 +757,10 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_compras_core_checksum_method_comprascore_update_item(
     ): Int
+    external fun uniffi_compras_core_checksum_method_comprascore_tick(
+    ): Int
+    external fun uniffi_compras_core_checksum_method_comprascore_untick(
+    ): Int
     external fun uniffi_compras_core_checksum_constructor_comprascore_init(
     ): Int
     external fun ffi_compras_core_uniffi_contract_version(
@@ -808,6 +812,10 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_compras_core_fn_method_comprascore_update_item(`ptr`: Long,`id`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`categoryId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
+    external fun uniffi_compras_core_fn_method_comprascore_tick(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_compras_core_fn_method_comprascore_untick(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
     external fun ffi_compras_core_rustbuffer_alloc(`size`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun ffi_compras_core_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: Pointer, 
@@ -958,6 +966,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_compras_core_checksum_method_comprascore_update_item() and 0xFFFF) != 10256) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_compras_core_checksum_method_comprascore_tick() and 0xFFFF) != 50339) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_compras_core_checksum_method_comprascore_untick() and 0xFFFF) != 42138) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_compras_core_checksum_constructor_comprascore_init() and 0xFFFF) != 3969) {
@@ -1338,6 +1352,18 @@ public interface ComprasCoreInterface {
     
     fun `updateItem`(`id`: kotlin.String, `name`: kotlin.String, `categoryId`: kotlin.String?): Item
     
+    /**
+     * Puts the item in the cart. Fails with `NotFound` if the item isn't on the list
+     * (unknown, deleted or not needed).
+     */
+    fun `tick`(`id`: kotlin.String)
+    
+    /**
+     * Takes this item out of the cart. It stays on the list. Fails with `NotFound` if the item
+     * isn't on the list (unknown, deleted or not needed).
+     */
+    fun `untick`(`id`: kotlin.String)
+    
     companion object
 }
 
@@ -1628,6 +1654,42 @@ open class ComprasCore: Disposable, AutoCloseable, ComprasCoreInterface
     }
     )
     }
+    
+
+    
+    /**
+     * Puts the item in the cart. Fails with `NotFound` if the item isn't on the list
+     * (unknown, deleted or not needed).
+     */
+    @Throws(CoreException::class)override fun `tick`(`id`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_compras_core_fn_method_comprascore_tick(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * Takes this item out of the cart. It stays on the list. Fails with `NotFound` if the item
+     * isn't on the list (unknown, deleted or not needed).
+     */
+    @Throws(CoreException::class)override fun `untick`(`id`: kotlin.String)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_compras_core_fn_method_comprascore_untick(
+        it,
+        
+        FfiConverterString.lower(`id`),_status)
+}
+    }
+    
     
 
     

@@ -15,6 +15,7 @@ CREATE TABLE items (
     normalized_name TEXT NOT NULL,
     category_id TEXT REFERENCES categories (id),
     needed INTEGER NOT NULL CHECK (needed IN (0, 1)),
+    in_cart INTEGER NOT NULL CHECK (in_cart IN (0, 1)),
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
     deleted_at INTEGER

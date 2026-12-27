@@ -3,6 +3,7 @@ uniffi::setup_scaffolding!();
 mod categories;
 mod error;
 mod items;
+mod shopping;
 
 use crate::error::CoreError;
 use rusqlite::Connection;
