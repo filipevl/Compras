@@ -20,3 +20,11 @@ CREATE TABLE items (
     updated_at INTEGER NOT NULL,
     deleted_at INTEGER
 ) STRICT;
+
+CREATE TABLE purchases (
+    id TEXT PRIMARY KEY,
+    item_id TEXT NOT NULL REFERENCES items (id),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    deleted_at INTEGER
+) STRICT;

@@ -2,6 +2,8 @@ use crate::categories::Category;
 use crate::error::CoreError;
 use crate::items::Item;
 use crate::{now, ComprasCore};
+use rusqlite::Connection;
+use uuid::Uuid;
 
 #[derive(uniffi::Record, Debug)]
 pub struct BuyingGroup {
@@ -122,6 +124,65 @@ impl ComprasCore {
 
         Ok(())
     }
+
+    pub fn mark_all_bought_and_end_shopping(&self) -> Result<(), CoreError> {
+        let mut conn = self.db();
+        let tx = conn.transaction()?;
+
+        tx.execute(
+            "UPDATE items
+            SET in_cart = TRUE, updated_at = ?1
+            WHERE in_cart = FALSE AND needed = TRUE AND deleted_at IS NULL",
+            rusqlite::params![now()],
+        )?;
+
+        purchase_items(&tx)?;
+
+        tx.commit()?;
+
+        Ok(())
+    }
+
+    pub fn end_shopping(&self) -> Result<(), CoreError> {
+        let mut conn = self.db();
+        let tx = conn.transaction()?;
+
+        purchase_items(&tx)?;
+
+        tx.commit()?;
+
+        Ok(())
+    }
+}
+
+fn purchase_items(conn: &Connection) -> rusqlite::Result<()> {
+    let timestamp = now();
+
+    let mut statement =
+        conn.prepare("SELECT id FROM items WHERE in_cart = TRUE AND deleted_at IS NULL")?;
+
+    let item_ids = statement
+        .query_map([], |row| row.get(0))?
+        .collect::<Result<Vec<String>, _>>()?;
+
+    for item_id in item_ids {
+        conn.execute(
+            "INSERT INTO purchases
+            (id, item_id, created_at, updated_at)
+            VALUES
+            (?1, ?2, ?3, ?3)",
+            rusqlite::params![Uuid::new_v4().to_string(), item_id, timestamp],
+        )?;
+    }
+
+    conn.execute(
+        "UPDATE items
+        SET needed = FALSE, in_cart = FALSE, updated_at = ?1
+        WHERE in_cart = TRUE AND deleted_at IS NULL",
+        rusqlite::params![timestamp],
+    )?;
+
+    Ok(())
 }
 
 #[cfg(test)]
@@ -141,6 +202,24 @@ mod tests {
                 rusqlite::params![id],
                 |row| row.get(0),
             )
+            .unwrap()
+    }
+
+    fn purchased(core: &ComprasCore) -> Vec<String> {
+        let conn = core.db();
+        let mut statement = conn
+            .prepare(
+                "SELECT items.name
+            FROM purchases
+            JOIN items ON items.id = purchases.item_id
+            ORDER BY items.normalized_name",
+            )
+            .unwrap();
+
+        statement
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
             .unwrap()
     }
 
@@ -256,5 +335,75 @@ mod tests {
         );
         assert_eq!((list.remaining, list.total), (1, 3), "1 of 3 remaining");
         assert!(list.groups[1].items[1].in_cart, "Milk is ticked");
+    }
+
+    #[test]
+    fn end_shopping_buys_the_cart_and_leaves_the_rest_on_the_list() {
+        let core = new_core();
+        let milk = core.create_item("Milk".into(), None).unwrap();
+        let bread = core.create_item("Bread".into(), None).unwrap();
+        core.create_item("Salt".into(), None).unwrap();
+        core.tick(milk.id).unwrap();
+        core.tick(bread.id).unwrap();
+
+        core.end_shopping().unwrap();
+        let list = core.get_buying_list().unwrap();
+        let trips: i64 = core
+            .db()
+            .query_row(
+                "SELECT COUNT(DISTINCT created_at) FROM purchases",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+
+        assert_eq!(purchased(&core), ["Bread", "Milk"]);
+        assert_eq!(
+            (list.remaining, list.total),
+            (1, 1),
+            "only Salt is left on the list"
+        );
+        assert_eq!(trips, 1, "bought together, at the same moment");
+    }
+
+    #[test]
+    fn end_shopping_skips_unticked_and_deleted_items() {
+        let core = new_core();
+        core.create_item("Milk".into(), None).unwrap();
+        let bread = core.create_item("Bread".into(), None).unwrap();
+        core.tick(bread.id.clone()).unwrap();
+        core.delete_item(bread.id).unwrap();
+
+        core.end_shopping().unwrap();
+
+        assert!(purchased(&core).is_empty());
+        assert_eq!(
+            core.get_buying_list().unwrap().total,
+            1,
+            "Milk stays on the list"
+        );
+    }
+
+    #[test]
+    fn mark_all_bought_buys_everything_on_the_list() {
+        let core = new_core();
+        let milk = core.create_item("Milk".into(), None).unwrap();
+        core.create_item("Bread".into(), None).unwrap();
+        let coffee = core.create_item("Coffee".into(), None).unwrap();
+        core.mark_not_needed(coffee.id).unwrap();
+        core.tick(milk.id).unwrap();
+
+        core.mark_all_bought_and_end_shopping().unwrap();
+
+        assert_eq!(
+            purchased(&core),
+            ["Bread", "Milk"],
+            "ticked or not, but not Coffee"
+        );
+        assert_eq!(
+            core.get_buying_list().unwrap().total,
+            0,
+            "the list is empty"
+        );
     }
 }
