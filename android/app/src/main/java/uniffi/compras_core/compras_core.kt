@@ -757,6 +757,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_compras_core_checksum_method_comprascore_update_item(
     ): Int
+    external fun uniffi_compras_core_checksum_method_comprascore_get_buying_list(
+    ): Int
     external fun uniffi_compras_core_checksum_method_comprascore_tick(
     ): Int
     external fun uniffi_compras_core_checksum_method_comprascore_untick(
@@ -811,6 +813,8 @@ internal object UniffiLib {
     external fun uniffi_compras_core_fn_method_comprascore_mark_not_needed(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
     external fun uniffi_compras_core_fn_method_comprascore_update_item(`ptr`: Long,`id`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`categoryId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_compras_core_fn_method_comprascore_get_buying_list(`ptr`: Long,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_compras_core_fn_method_comprascore_tick(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
@@ -966,6 +970,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_compras_core_checksum_method_comprascore_update_item() and 0xFFFF) != 10256) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_compras_core_checksum_method_comprascore_get_buying_list() and 0xFFFF) != 43700) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_compras_core_checksum_method_comprascore_tick() and 0xFFFF) != 50339) {
@@ -1132,6 +1139,29 @@ private class AndroidSystemCleanable(
     private val cleanable: java.lang.ref.Cleaner.Cleanable,
 ) : UniffiCleaner.Cleanable {
     override fun clean() = cleanable.clean()
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterUInt: FfiConverter<UInt, Int> {
+    override fun lift(value: Int): UInt {
+        return value.toUInt()
+    }
+
+    override fun read(buf: ByteBuffer): UInt {
+        return lift(buf.getInt())
+    }
+
+    override fun lower(value: UInt): Int {
+        return value.toInt()
+    }
+
+    override fun allocationSize(value: UInt) = 4UL
+
+    override fun write(value: UInt, buf: ByteBuffer) {
+        buf.putInt(value.toInt())
+    }
 }
 
 /**
@@ -1351,6 +1381,8 @@ public interface ComprasCoreInterface {
     fun `markNotNeeded`(`id`: kotlin.String)
     
     fun `updateItem`(`id`: kotlin.String, `name`: kotlin.String, `categoryId`: kotlin.String?): Item
+    
+    fun `getBuyingList`(): BuyingList
     
     /**
      * Puts the item in the cart. Fails with `NotFound` if the item isn't on the list
@@ -1657,6 +1689,20 @@ open class ComprasCore: Disposable, AutoCloseable, ComprasCoreInterface
     
 
     
+    @Throws(CoreException::class)override fun `getBuyingList`(): BuyingList {
+            return FfiConverterTypeBuyingList.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_compras_core_fn_method_comprascore_get_buying_list(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
     /**
      * Puts the item in the cart. Fails with `NotFound` if the item isn't on the list
      * (unknown, deleted or not needed).
@@ -1739,6 +1785,92 @@ public object FfiConverterTypeComprasCore: FfiConverter<ComprasCore, Long> {
 
     override fun write(value: ComprasCore, buf: ByteBuffer) {
         buf.putLong(lower(value))
+    }
+}
+
+
+
+data class BuyingGroup (
+    var `category`: Category?
+    , 
+    var `items`: List<Item>
+    , 
+    var `remaining`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBuyingGroup: FfiConverterRustBuffer<BuyingGroup> {
+    override fun read(buf: ByteBuffer): BuyingGroup {
+        return BuyingGroup(
+            FfiConverterOptionalTypeCategory.read(buf),
+            FfiConverterSequenceTypeItem.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: BuyingGroup) = (
+            FfiConverterOptionalTypeCategory.allocationSize(value.`category`) +
+            FfiConverterSequenceTypeItem.allocationSize(value.`items`) +
+            FfiConverterUInt.allocationSize(value.`remaining`)
+    )
+
+    override fun write(value: BuyingGroup, buf: ByteBuffer) {
+            FfiConverterOptionalTypeCategory.write(value.`category`, buf)
+            FfiConverterSequenceTypeItem.write(value.`items`, buf)
+            FfiConverterUInt.write(value.`remaining`, buf)
+    }
+}
+
+
+
+data class BuyingList (
+    var `groups`: List<BuyingGroup>
+    , 
+    var `remaining`: kotlin.UInt
+    , 
+    var `total`: kotlin.UInt
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeBuyingList: FfiConverterRustBuffer<BuyingList> {
+    override fun read(buf: ByteBuffer): BuyingList {
+        return BuyingList(
+            FfiConverterSequenceTypeBuyingGroup.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: BuyingList) = (
+            FfiConverterSequenceTypeBuyingGroup.allocationSize(value.`groups`) +
+            FfiConverterUInt.allocationSize(value.`remaining`) +
+            FfiConverterUInt.allocationSize(value.`total`)
+    )
+
+    override fun write(value: BuyingList, buf: ByteBuffer) {
+            FfiConverterSequenceTypeBuyingGroup.write(value.`groups`, buf)
+            FfiConverterUInt.write(value.`remaining`, buf)
+            FfiConverterUInt.write(value.`total`, buf)
     }
 }
 
@@ -1838,6 +1970,8 @@ data class Item (
     var `categoryId`: kotlin.String?
     , 
     var `needed`: kotlin.Boolean
+    , 
+    var `inCart`: kotlin.Boolean
     
 ){
     
@@ -1858,6 +1992,7 @@ public object FfiConverterTypeItem: FfiConverterRustBuffer<Item> {
             FfiConverterString.read(buf),
             FfiConverterOptionalString.read(buf),
             FfiConverterBoolean.read(buf),
+            FfiConverterBoolean.read(buf),
         )
     }
 
@@ -1865,7 +2000,8 @@ public object FfiConverterTypeItem: FfiConverterRustBuffer<Item> {
             FfiConverterString.allocationSize(value.`id`) +
             FfiConverterString.allocationSize(value.`name`) +
             FfiConverterOptionalString.allocationSize(value.`categoryId`) +
-            FfiConverterBoolean.allocationSize(value.`needed`)
+            FfiConverterBoolean.allocationSize(value.`needed`) +
+            FfiConverterBoolean.allocationSize(value.`inCart`)
     )
 
     override fun write(value: Item, buf: ByteBuffer) {
@@ -1873,6 +2009,7 @@ public object FfiConverterTypeItem: FfiConverterRustBuffer<Item> {
             FfiConverterString.write(value.`name`, buf)
             FfiConverterOptionalString.write(value.`categoryId`, buf)
             FfiConverterBoolean.write(value.`needed`, buf)
+            FfiConverterBoolean.write(value.`inCart`, buf)
     }
 }
 
@@ -2093,6 +2230,38 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeCategory: FfiConverterRustBuffer<Category?> {
+    override fun read(buf: ByteBuffer): Category? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeCategory.read(buf)
+    }
+
+    override fun allocationSize(value: Category?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeCategory.allocationSize(value)
+        }
+    }
+
+    override fun write(value: Category?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeCategory.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.String>> {
     override fun read(buf: ByteBuffer): List<kotlin.String> {
         val len = buf.getInt()
@@ -2111,6 +2280,34 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterString.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeBuyingGroup: FfiConverterRustBuffer<List<BuyingGroup>> {
+    override fun read(buf: ByteBuffer): List<BuyingGroup> {
+        val len = buf.getInt()
+        return List<BuyingGroup>(len) {
+            FfiConverterTypeBuyingGroup.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<BuyingGroup>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeBuyingGroup.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<BuyingGroup>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeBuyingGroup.write(it, buf)
         }
     }
 }

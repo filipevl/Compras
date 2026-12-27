@@ -2,7 +2,7 @@ use crate::error::CoreError;
 use crate::{normalize, now, ComprasCore};
 use uuid::Uuid;
 
-#[derive(uniffi::Record, Debug)]
+#[derive(uniffi::Record, PartialEq, Debug)]
 pub struct Category {
     pub id: String,
     pub name: String,

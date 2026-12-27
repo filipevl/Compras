@@ -10,15 +10,17 @@ pub struct Item {
     pub name: String,
     pub category_id: Option<String>,
     pub needed: bool,
+    pub in_cart: bool,
 }
 
 impl Item {
-    fn from_row(row: &rusqlite::Row) -> rusqlite::Result<Self> {
+    pub(crate) fn from_row(row: &rusqlite::Row) -> rusqlite::Result<Self> {
         Ok(Self {
             id: row.get("id")?,
             name: row.get("name")?,
             category_id: row.get("category_id")?,
             needed: row.get("needed")?,
+            in_cart: row.get("in_cart")?,
         })
     }
 }
@@ -49,7 +51,7 @@ impl ComprasCore {
         };
 
         let mut statement = conn.prepare(&format!(
-            "SELECT id, name, category_id, needed
+            "SELECT id, name, category_id, needed, in_cart
             FROM items
             WHERE deleted_at IS NULL
                 {condition}
@@ -142,6 +144,7 @@ impl ComprasCore {
             name,
             category_id,
             needed: true,
+            in_cart: false,
         })
     }
 
@@ -181,7 +184,7 @@ impl ComprasCore {
             "UPDATE items
             SET name = ?1, normalized_name = ?2, category_id = ?3, updated_at = ?4
             WHERE id = ?5 AND deleted_at IS NULL
-            RETURNING id, name, category_id, needed",
+            RETURNING id, name, category_id, needed, in_cart",
             rusqlite::params![name, normalized_name, category_id, now(), id],
             Item::from_row,
         ).optional()?;
