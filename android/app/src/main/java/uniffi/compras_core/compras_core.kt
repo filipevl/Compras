@@ -755,6 +755,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_compras_core_checksum_method_comprascore_mark_not_needed(
     ): Int
+    external fun uniffi_compras_core_checksum_method_comprascore_search_items(
+    ): Int
     external fun uniffi_compras_core_checksum_method_comprascore_update_item(
     ): Int
     external fun uniffi_compras_core_checksum_method_comprascore_end_shopping(
@@ -816,6 +818,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_compras_core_fn_method_comprascore_mark_not_needed(`ptr`: Long,`id`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
+    external fun uniffi_compras_core_fn_method_comprascore_search_items(`ptr`: Long,`text`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
     external fun uniffi_compras_core_fn_method_comprascore_update_item(`ptr`: Long,`id`: RustBuffer.ByValue,`name`: RustBuffer.ByValue,`categoryId`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_compras_core_fn_method_comprascore_end_shopping(`ptr`: Long,uniffi_out_err: Pointer, 
@@ -975,6 +979,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_compras_core_checksum_method_comprascore_mark_not_needed() and 0xFFFF) != 10306) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_compras_core_checksum_method_comprascore_search_items() and 0xFFFF) != 59037) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_compras_core_checksum_method_comprascore_update_item() and 0xFFFF) != 10256) {
@@ -1394,6 +1401,8 @@ public interface ComprasCoreInterface {
     
     fun `markNotNeeded`(`id`: kotlin.String)
     
+    fun `searchItems`(`text`: kotlin.String): ItemSearchResults
+    
     fun `updateItem`(`id`: kotlin.String, `name`: kotlin.String, `categoryId`: kotlin.String?): Item
     
     fun `endShopping`()
@@ -1687,6 +1696,21 @@ open class ComprasCore: Disposable, AutoCloseable, ComprasCoreInterface
 }
     }
     
+    
+
+    
+    @Throws(CoreException::class)override fun `searchItems`(`text`: kotlin.String): ItemSearchResults {
+            return FfiConverterTypeItemSearchResults.lift(
+    callWithHandle {
+    uniffiRustCallWithError(CoreException) { _status ->
+    UniffiLib.uniffi_compras_core_fn_method_comprascore_search_items(
+        it,
+        
+        FfiConverterString.lower(`text`),_status)
+}
+    }
+    )
+    }
     
 
     
@@ -2054,6 +2078,44 @@ public object FfiConverterTypeItem: FfiConverterRustBuffer<Item> {
             FfiConverterOptionalString.write(value.`categoryId`, buf)
             FfiConverterBoolean.write(value.`needed`, buf)
             FfiConverterBoolean.write(value.`inCart`, buf)
+    }
+}
+
+
+
+data class ItemSearchResults (
+    var `items`: List<Item>
+    , 
+    var `exactMatch`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeItemSearchResults: FfiConverterRustBuffer<ItemSearchResults> {
+    override fun read(buf: ByteBuffer): ItemSearchResults {
+        return ItemSearchResults(
+            FfiConverterSequenceTypeItem.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ItemSearchResults) = (
+            FfiConverterSequenceTypeItem.allocationSize(value.`items`) +
+            FfiConverterBoolean.allocationSize(value.`exactMatch`)
+    )
+
+    override fun write(value: ItemSearchResults, buf: ByteBuffer) {
+            FfiConverterSequenceTypeItem.write(value.`items`, buf)
+            FfiConverterBoolean.write(value.`exactMatch`, buf)
     }
 }
 

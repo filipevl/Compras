@@ -4,6 +4,7 @@ mod categories;
 mod error;
 mod items;
 mod shopping;
+mod search;
 
 use crate::error::CoreError;
 use rusqlite::Connection;
